@@ -1,0 +1,50 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+
+# Environment
+.env
+.venv
+venv/
+ENV/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Cache and temp files
+cache/
+*.wav
+*.mp3
+
+# Keep archive structure but not audio files
+archive/music/*
+archive/sounds/*
+!archive/music/.gitkeep
+!archive/sounds/.gitkeep
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test files
+test_*.py
+
+# Installers
+*.exe
+
+# Claude Code
+.claude/
+
+# Misc
+nul
