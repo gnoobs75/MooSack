@@ -42,9 +42,9 @@ MUSICGEN_MODELS: Dict[str, ModelConfig] = {
         name="Medium (Balanced)",
         hf_id="facebook/musicgen-medium",
         params="1.5B",
-        max_duration=180,
+        max_duration=60,  # Reduced from 180 - generation spikes VRAM heavily
         vram_gb=6.0,
-        description="Good quality with longer duration support"
+        description="Good quality, moderate duration"
     ),
     "small": ModelConfig(
         name="Small (Fast)",

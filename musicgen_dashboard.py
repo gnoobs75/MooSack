@@ -275,7 +275,7 @@ def load_model(model_key: str, model_type: str, progress=gr.Progress()):
         )
 
 
-def generate_music(prompt: str, duration: float, guidance: float, temperature: float, progress=gr.Progress()):
+def generate_music(prompt: str, duration: float, output_format: str, guidance: float, temperature: float, progress=gr.Progress()):
     """Generate music from prompt"""
     if not prompt.strip():
         return None, "Please enter a prompt"
@@ -288,16 +288,17 @@ def generate_music(prompt: str, duration: float, guidance: float, temperature: f
         duration=duration,
         guidance_scale=guidance,
         temperature=temperature,
+        output_format=output_format,
         progress_callback=callback
     )
 
     if error:
         return None, f"[ERR] {error}"
 
-    return audio_path, f"[OK] Generated {duration}s of audio"
+    return audio_path, f"[OK] Generated {duration}s of {output_format.upper()} audio"
 
 
-def generate_sound(prompt: str, duration: float, guidance: float, progress=gr.Progress()):
+def generate_sound(prompt: str, duration: float, output_format: str, guidance: float, progress=gr.Progress()):
     """Generate sound effect from prompt"""
     if not prompt.strip():
         return None, "Please enter a prompt"
@@ -309,16 +310,17 @@ def generate_sound(prompt: str, duration: float, guidance: float, progress=gr.Pr
         prompt=prompt,
         duration=duration,
         guidance_scale=guidance,
+        output_format=output_format,
         progress_callback=callback
     )
 
     if error:
         return None, f"[ERR] {error}"
 
-    return audio_path, f"[OK] Generated {duration}s sound effect"
+    return audio_path, f"[OK] Generated {duration}s {output_format.upper()} sound effect"
 
 
-def continue_audio(source_audio, prompt: str, duration: float, guidance: float, progress=gr.Progress()):
+def continue_audio(source_audio, prompt: str, duration: float, output_format: str, guidance: float, progress=gr.Progress()):
     """Continue/extend existing audio"""
     if source_audio is None:
         return None, "Please upload or select source audio"
@@ -334,6 +336,7 @@ def continue_audio(source_audio, prompt: str, duration: float, guidance: float, 
         prompt=prompt,
         continuation_duration=duration,
         guidance_scale=guidance,
+        output_format=output_format,
         progress_callback=callback
     )
 
@@ -462,7 +465,9 @@ def create_app():
             with gr.Column(scale=2):
                 gpu_status = gr.HTML(get_gpu_status_html(detailed=True))
             with gr.Column(scale=1):
-                refresh_gpu_btn = gr.Button("Refresh GPU", variant="secondary", size="sm")
+                with gr.Row():
+                    refresh_gpu_btn = gr.Button("Refresh", variant="secondary", size="sm")
+                    cleanup_gpu_btn = gr.Button("Cleanup VRAM", variant="stop", size="sm")
 
         # Main tabs
         with gr.Tabs() as tabs:
@@ -476,9 +481,9 @@ def create_app():
 
                         music_model = gr.Dropdown(
                             choices=[(v.name, k) for k, v in MUSICGEN_MODELS.items()],
-                            value="large",
+                            value="small",  # Start with smallest model for safety
                             label="Model Quality",
-                            info="Larger = better quality, shorter max duration"
+                            info="Start with Small (safest), upgrade once working"
                         )
 
                         load_music_btn = gr.Button("🔄 Load Model", variant="secondary")
@@ -497,13 +502,20 @@ def create_app():
                             lines=3,
                         )
 
-                        music_duration = gr.Slider(
-                            minimum=5,
-                            maximum=60,
-                            value=15,
-                            step=5,
-                            label="Duration (seconds)",
-                        )
+                        with gr.Row():
+                            music_duration = gr.Slider(
+                                minimum=5,
+                                maximum=60,
+                                value=15,
+                                step=5,
+                                label="Duration (seconds)",
+                            )
+                            music_format = gr.Dropdown(
+                                choices=["wav", "mp3", "ogg"],
+                                value="mp3",
+                                label="Output Format",
+                                info="MP3/OGG are smaller files"
+                            )
 
                         with gr.Row():
                             music_guidance = gr.Slider(
@@ -580,13 +592,19 @@ def create_app():
                             lines=3,
                         )
 
-                        sound_duration = gr.Slider(
-                            minimum=2,
-                            maximum=30,
-                            value=10,
-                            step=2,
-                            label="Duration (seconds)",
-                        )
+                        with gr.Row():
+                            sound_duration = gr.Slider(
+                                minimum=2,
+                                maximum=30,
+                                value=10,
+                                step=2,
+                                label="Duration (seconds)",
+                            )
+                            sound_format = gr.Dropdown(
+                                choices=["wav", "mp3", "ogg"],
+                                value="mp3",
+                                label="Output Format",
+                            )
 
                         sound_guidance = gr.Slider(
                             minimum=1.0,
@@ -649,13 +667,19 @@ def create_app():
                             lines=2,
                         )
 
-                        continue_duration = gr.Slider(
-                            minimum=5,
-                            maximum=30,
-                            value=10,
-                            step=5,
-                            label="Duration to add (seconds)",
-                        )
+                        with gr.Row():
+                            continue_duration = gr.Slider(
+                                minimum=5,
+                                maximum=30,
+                                value=10,
+                                step=5,
+                                label="Duration to add (seconds)",
+                            )
+                            continue_format = gr.Dropdown(
+                                choices=["wav", "mp3", "ogg"],
+                                value="mp3",
+                                label="Output Format",
+                            )
 
                         continue_guidance = gr.Slider(
                             minimum=1.0,
@@ -750,6 +774,16 @@ def create_app():
             outputs=[gpu_status]
         )
 
+        # GPU cleanup
+        def cleanup_and_refresh():
+            generator.cleanup_generation_memory()
+            return get_gpu_status_html(detailed=True)
+
+        cleanup_gpu_btn.click(
+            fn=cleanup_and_refresh,
+            outputs=[gpu_status]
+        )
+
         # Model loading
         load_music_btn.click(
             fn=load_model,
@@ -779,7 +813,7 @@ def create_app():
         # Music generation
         generate_music_btn.click(
             fn=generate_music,
-            inputs=[music_prompt, music_duration, music_guidance, music_temp],
+            inputs=[music_prompt, music_duration, music_format, music_guidance, music_temp],
             outputs=[music_output, music_status]
         ).then(
             fn=lambda: get_gpu_status_html(detailed=True),
@@ -789,7 +823,7 @@ def create_app():
         # Sound generation
         generate_sound_btn.click(
             fn=generate_sound,
-            inputs=[sound_prompt, sound_duration, sound_guidance],
+            inputs=[sound_prompt, sound_duration, sound_format, sound_guidance],
             outputs=[sound_output, sound_status]
         ).then(
             fn=lambda: get_gpu_status_html(detailed=True),
@@ -799,7 +833,7 @@ def create_app():
         # Continuation
         continue_btn.click(
             fn=continue_audio,
-            inputs=[continue_source, continue_prompt, continue_duration, continue_guidance],
+            inputs=[continue_source, continue_prompt, continue_duration, continue_format, continue_guidance],
             outputs=[continue_output, continue_status]
         ).then(
             fn=lambda: get_gpu_status_html(detailed=True),
@@ -895,26 +929,76 @@ def create_app():
 
 # Main entry point
 if __name__ == "__main__":
-    print("=" * 60)
-    print("MusicGen Studio - Starting...")
-    print("=" * 60)
+    import sys
 
-    # Check GPU
+    # Force unbuffered output for real-time logging
+    sys.stdout.reconfigure(line_buffering=True) if hasattr(sys.stdout, 'reconfigure') else None
+
+    def log(msg):
+        print(msg)
+        sys.stdout.flush()
+
+    log("=" * 60)
+    log("MusicGen Studio - VERBOSE MODE")
+    log("=" * 60)
+    log("")
+    log("All output will be logged in real-time.")
+    log("Press Ctrl+C to stop the server at any time.")
+    log("")
+
+    # System info
+    log("-" * 40)
+    log("SYSTEM INFO")
+    log("-" * 40)
+    import torch
+    log(f"Python: {sys.version}")
+    log(f"PyTorch: {torch.__version__}")
+    log(f"CUDA available: {torch.cuda.is_available()}")
+    if torch.cuda.is_available():
+        log(f"CUDA version: {torch.version.cuda}")
+        log(f"CUDA device count: {torch.cuda.device_count()}")
+
+    log("")
+    log("-" * 40)
+    log("GPU STATUS")
+    log("-" * 40)
     gpu_info = GPUMonitor.get_gpu_info()
     if gpu_info["available"]:
-        print(f"[OK] GPU: {gpu_info['name']} ({gpu_info['total_gb']:.1f} GB)")
+        log(f"[OK] GPU: {gpu_info['name']}")
+        log(f"     Total VRAM: {gpu_info['total_gb']:.2f} GB")
+        log(f"     Used VRAM: {gpu_info['used_gb']:.2f} GB")
+        log(f"     Free VRAM: {gpu_info['free_gb']:.2f} GB")
     else:
-        print("[WARN] No GPU detected - running on CPU (will be slow)")
+        log("[WARN] No GPU detected - running on CPU (will be very slow)")
 
-    print()
-    print("Starting Gradio server...")
-    print()
+    log("")
+    log("-" * 40)
+    log("STARTING SERVER")
+    log("-" * 40)
+    log("Creating Gradio app...")
 
-    app = create_app()
-    app.launch(
-        server_name="127.0.0.1",
-        server_port=7860,
-        share=False,
-        inbrowser=True,
-        show_error=True,
-    )
+    try:
+        app = create_app()
+        log("Gradio app created successfully")
+        log("")
+        log("Launching server on http://127.0.0.1:7860")
+        log("Opening browser...")
+        log("")
+        log("=" * 60)
+        log("SERVER RUNNING - Watch logs below for GPU activity")
+        log("=" * 60)
+        log("")
+
+        app.launch(
+            server_name="127.0.0.1",
+            server_port=7860,
+            share=False,
+            inbrowser=True,
+            show_error=True,
+        )
+    except Exception as e:
+        log(f"[ERROR] Failed to start server: {e}")
+        import traceback
+        traceback.print_exc()
+        sys.stdout.flush()
+        sys.exit(1)
